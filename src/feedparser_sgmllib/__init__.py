@@ -527,6 +527,28 @@ class SGMLParser(_markupbase.ParserBase):
     def handle_decl(self, decl: t.Any) -> t.Any:
         pass
 
+    def unknown_decl(self, data: str) -> t.Any:
+        """
+        Handle a non-DOCTYPE declaration.
+
+        Given an input text like this:
+
+        ..  code-block:: xml
+
+            <!DOCTYPE html>
+            <!SOMETHING bogus>
+
+        This method would be called only for the ``<!SOMETHING bogus>`` declaration:
+
+        ..  code-block:: python
+
+            self.unknown_decl("SOMETHING bogus")
+
+        The default implementation does nothing.
+        """
+
+        pass
+
     # Example -- handle processing instruction, could be overridden
     def handle_pi(self, data: str) -> t.Any:
         pass

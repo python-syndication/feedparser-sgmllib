@@ -23,6 +23,7 @@ version = release = info_["project"]["version"]
 pygments_style = "sphinx"
 
 extensions = [
+    "sphinx.ext.autodoc",
     "sphinx_issues",
 ]
 

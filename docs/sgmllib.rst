@@ -220,6 +220,9 @@ A single exception is defined as well:
    nothing.
 
 
+..  automethod:: SGMLParser.unknown_decl
+
+
 .. method:: SGMLParser.unknown_entityref(ref)
 
    This method is called to process an unknown entity reference.  It is intended to
