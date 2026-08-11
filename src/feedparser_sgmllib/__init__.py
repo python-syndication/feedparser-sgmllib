@@ -64,9 +64,8 @@ class SGMLParser(_markupbase.ParserBase):
     # Definition of entities -- derived classes may override
     entity_or_charref = re.compile("&(?:([a-zA-Z][-.a-zA-Z0-9]*)|#([0-9]+))(;?)")
 
-    def __init__(self, verbose: bool = False) -> None:
+    def __init__(self) -> None:
         """Initialize and reset this instance."""
-        self.verbose = verbose
 
         # These variables help guard against quadratic CPU usage behavior
         # without significantly increasing memory usage.
@@ -462,11 +461,8 @@ class SGMLParser(_markupbase.ParserBase):
     def handle_endtag(self, tag: str, method: t.Callable[[], t.Any]) -> None:
         method()
 
-    # Example -- report an unbalanced </...> tag.
     def report_unbalanced(self, tag: str) -> None:
-        if self.verbose:
-            print("*** Unbalanced </" + tag + ">")
-            print("*** Stack:", self.stack)
+        pass
 
     def convert_charref(self, name: str) -> str | None:
         """Convert character reference, may be overridden."""
