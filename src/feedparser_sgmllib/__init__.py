@@ -88,18 +88,25 @@ class SGMLParser(_markupbase.ParserBase):
         self._pending = StringIO()
         self._retry_at = 0
 
-        self.reset()
-
-    def reset(self) -> None:
-        """Reset this instance. Loses all unprocessed data."""
         self.__starttag_text: str | None = None
-        self._rawdata = ""
-        self._pending = StringIO()
-        self._retry_at = 0
         self.stack: list[str] = []
         self.lasttag = "???"
         self.nomoretags = 0
         self.literal = 0
+
+    def reset(self) -> None:
+        """Reset this instance. Loses all unprocessed data."""
+
+        self._rawdata = ""
+        self._pending = StringIO()
+        self._retry_at = 0
+
+        self.__starttag_text = None
+        self.stack = []
+        self.lasttag = "???"
+        self.nomoretags = 0
+        self.literal = 0
+
         super().reset()
 
     @property
