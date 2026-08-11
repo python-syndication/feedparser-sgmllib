@@ -185,7 +185,19 @@ A single exception is defined as well:
 .. method:: SGMLParser.report_unbalanced(tag)
 
    This method is called when an end tag is found which does not correspond to any
-   open element.
+   open element and has an ``end_{tag}()`` method defined.
+
+   For example, given this input text:
+
+   ..  code-block:: xml
+
+       </i>
+
+   then if the parser has an ``end_i()`` method defined,
+   ``report_unbalanced("i")`` will be called.
+
+   Note that the ``end_{tag}()`` method is not called in this situation;
+   only ``report_unbalanced(tag)`` will be called.
 
 
 .. method:: SGMLParser.unknown_starttag(tag, attributes)
