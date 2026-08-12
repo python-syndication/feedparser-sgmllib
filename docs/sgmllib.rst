@@ -78,7 +78,7 @@ A single exception is defined as well:
    Force processing of all buffered data as if it were followed by an end-of-file
    mark.  This method may be redefined by a derived class to define additional
    processing at the end of the input, but the redefined version should always call
-   :meth:`close`.
+   ``super().close()``.
 
 
 .. method:: SGMLParser.get_starttag_text()
