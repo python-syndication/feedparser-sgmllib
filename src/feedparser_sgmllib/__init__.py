@@ -524,7 +524,7 @@ class SGMLParser(_markupbase.ParserBase):
         pass
 
     # Example -- handle declaration, could be overridden
-    def handle_decl(self, decl: t.Any) -> t.Any:
+    def handle_decl(self, decl: str) -> t.Any:
         pass
 
     def unknown_decl(self, data: str) -> t.Any:
