@@ -551,6 +551,26 @@ class SGMLParser(_markupbase.ParserBase):
 
     # Example -- handle processing instruction, could be overridden
     def handle_pi(self, data: str) -> t.Any:
+        """
+        Handle processing instructions.
+
+        Given an input text like this:
+
+        ..  code-block:: xml
+
+            <?xml version="1.0" encoding="UTF-8" ?>
+
+        This method will be called like:
+
+        ..  code-block:: python
+
+            self.handle_pi('xml version="1.0" encoding="UTF-8" ?')
+
+        Note that the closing question mark is not stripped.
+
+        The default implementation does nothing.
+        """
+
         pass
 
     # To be overridden -- handlers for unknown objects

@@ -20,13 +20,22 @@ as it is used by XML feeds and HTML.
    * Opening and closing tags of the form ``<tag attr="value" ...>`` and
      ``</tag>``, respectively.
 
-   * Numeric character references of the form ``&#name;``.
+   * Numeric character references of the form ``&#ref;``.
 
    * Entity references of the form ``&name;``.
 
    * SGML comments of the form ``<!--text-->``.  Note that spaces, tabs, and
      newlines are allowed between the trailing ``>`` and the immediately preceding
      ``--``.
+
+   * Processing instructions of the form ``<?...>``.
+
+     These are handled by :meth:`handle_pi`.
+
+   * Declarations of the form ``<!...>``.
+
+     ``<!DOCTYPE ...>`` declarations are handled by :meth:`handle_decl`.
+     All other declarations are handled by :meth:`unknown_decl`.
 
 A single exception is defined as well:
 
@@ -180,6 +189,9 @@ A single exception is defined as well:
    a ``DOCTYPE`` declaration are not supported.  The *data* parameter will be the
    entire contents of the declaration inside the ``<!``...\ ``>`` markup.  The
    default implementation does nothing.
+
+
+..  automethod:: SGMLParser.handle_pi
 
 
 .. method:: SGMLParser.report_unbalanced(tag)
