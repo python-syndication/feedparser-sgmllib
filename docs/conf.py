@@ -22,6 +22,9 @@ version = release = info_["project"]["version"]
 # The name of the Pygments (syntax highlighting) style to use.
 pygments_style = "sphinx"
 
+# Enable nitpicky mode.
+nitpicky = True
+
 extensions = [
     "sphinx.ext.autodoc",
     "sphinx_issues",
