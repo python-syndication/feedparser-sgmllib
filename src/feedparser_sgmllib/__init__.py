@@ -67,6 +67,9 @@ class SGMLParser(_markupbase.ParserBase):
     def __init__(self) -> None:
         """Initialize and reset this instance."""
 
+        super().__init__()
+        super().reset()
+
         # These variables help guard against quadratic CPU usage behavior
         # without significantly increasing memory usage.
         #
@@ -97,6 +100,8 @@ class SGMLParser(_markupbase.ParserBase):
     def reset(self) -> None:
         """Reset this instance. Loses all unprocessed data."""
 
+        super().reset()
+
         self._rawdata = ""
         self._pending = StringIO()
         self._retry_at = 0
@@ -106,8 +111,6 @@ class SGMLParser(_markupbase.ParserBase):
         self.lasttag = "???"
         self.nomoretags = 0
         self.literal = 0
-
-        super().reset()
 
     @property
     def rawdata(self) -> str:
