@@ -191,14 +191,22 @@ A single exception is defined as well:
    does nothing.
 
 
-.. method:: SGMLParser.handle_decl(data)
+..  method:: SGMLParser.handle_decl(data)
 
-   Method called when an SGML declaration is read by the parser.  In practice, the
-   ``DOCTYPE`` declaration is the only thing observed in HTML, but the parser does
-   not discriminate among different (or broken) declarations.  Internal subsets in
-   a ``DOCTYPE`` declaration are not supported.  The *data* parameter will be the
-   entire contents of the declaration inside the ``<!``...\ ``>`` markup.  The
-   default implementation does nothing.
+    Method called when a ``DOCTYPE`` declaration is read by the parser.
+
+    Internal subsets in a ``DOCTYPE`` declaration are not supported.
+    The *data* parameter will be the entire contents of the declaration
+    inside the ``<!``...\ ``>`` markup.
+    For example, given this input text:
+
+    ..  code-block:: xml
+
+        <!DOCTYPE html>
+
+    Then this method will be called with the text ``"DOCTYPE html"``.
+
+    The default implementation does nothing.
 
 
 ..  automethod:: SGMLParser.handle_pi
