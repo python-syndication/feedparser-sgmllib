@@ -64,9 +64,11 @@ class SGMLParser(_markupbase.ParserBase):
     # Definition of entities -- derived classes may override
     entity_or_charref = re.compile("&(?:([a-zA-Z][-.a-zA-Z0-9]*)|#([0-9]+))(;?)")
 
-    def __init__(self, verbose: bool = False) -> None:
+    def __init__(self) -> None:
         """Initialize and reset this instance."""
-        self.verbose = verbose
+
+        super().__init__()
+        super().reset()
 
         # These variables help guard against quadratic CPU usage behavior
         # without significantly increasing memory usage.
@@ -89,19 +91,26 @@ class SGMLParser(_markupbase.ParserBase):
         self._pending = StringIO()
         self._retry_at = 0
 
-        self.reset()
-
-    def reset(self) -> None:
-        """Reset this instance. Loses all unprocessed data."""
         self.__starttag_text: str | None = None
-        self._rawdata = ""
-        self._pending = StringIO()
-        self._retry_at = 0
         self.stack: list[str] = []
         self.lasttag = "???"
         self.nomoretags = 0
         self.literal = 0
+
+    def reset(self) -> None:
+        """Reset this instance. Loses all unprocessed data."""
+
         super().reset()
+
+        self._rawdata = ""
+        self._pending = StringIO()
+        self._retry_at = 0
+
+        self.__starttag_text = None
+        self.stack = []
+        self.lasttag = "???"
+        self.nomoretags = 0
+        self.literal = 0
 
     @property
     def rawdata(self) -> str:
@@ -462,11 +471,8 @@ class SGMLParser(_markupbase.ParserBase):
     def handle_endtag(self, tag: str, method: t.Callable[[], t.Any]) -> None:
         method()
 
-    # Example -- report an unbalanced </...> tag.
     def report_unbalanced(self, tag: str) -> None:
-        if self.verbose:
-            print("*** Unbalanced </" + tag + ">")
-            print("*** Stack:", self.stack)
+        pass
 
     def convert_charref(self, name: str) -> str | None:
         """Convert character reference, may be overridden."""
@@ -521,11 +527,53 @@ class SGMLParser(_markupbase.ParserBase):
         pass
 
     # Example -- handle declaration, could be overridden
-    def handle_decl(self, decl: t.Any) -> t.Any:
+    def handle_decl(self, decl: str) -> t.Any:
+        pass
+
+    def unknown_decl(self, data: str) -> t.Any:
+        """
+        Handle a non-DOCTYPE declaration.
+
+        Given an input text like this:
+
+        ..  code-block:: xml
+
+            <!DOCTYPE html>
+            <!SOMETHING bogus>
+
+        This method would be called only for the ``<!SOMETHING bogus>`` declaration:
+
+        ..  code-block:: python
+
+            self.unknown_decl("SOMETHING bogus")
+
+        The default implementation does nothing.
+        """
+
         pass
 
     # Example -- handle processing instruction, could be overridden
     def handle_pi(self, data: str) -> t.Any:
+        """
+        Handle processing instructions.
+
+        Given an input text like this:
+
+        ..  code-block:: xml
+
+            <?xml version="1.0" encoding="UTF-8" ?>
+
+        This method will be called like:
+
+        ..  code-block:: python
+
+            self.handle_pi('xml version="1.0" encoding="UTF-8" ?')
+
+        Note that the closing question mark is not stripped.
+
+        The default implementation does nothing.
+        """
+
         pass
 
     # To be overridden -- handlers for unknown objects

@@ -20,13 +20,22 @@ as it is used by XML feeds and HTML.
    * Opening and closing tags of the form ``<tag attr="value" ...>`` and
      ``</tag>``, respectively.
 
-   * Numeric character references of the form ``&#name;``.
+   * Numeric character references of the form ``&#ref;``.
 
    * Entity references of the form ``&name;``.
 
    * SGML comments of the form ``<!--text-->``.  Note that spaces, tabs, and
      newlines are allowed between the trailing ``>`` and the immediately preceding
      ``--``.
+
+   * Processing instructions of the form ``<?...>``.
+
+     These are handled by :meth:`handle_pi`.
+
+   * Declarations of the form ``<!...>``.
+
+     ``<!DOCTYPE ...>`` declarations are handled by :meth:`handle_decl`.
+     All other declarations are handled by :meth:`unknown_decl`.
 
 A single exception is defined as well:
 
@@ -69,7 +78,7 @@ A single exception is defined as well:
    Force processing of all buffered data as if it were followed by an end-of-file
    mark.  This method may be redefined by a derived class to define additional
    processing at the end of the input, but the redefined version should always call
-   :meth:`close`.
+   ``super().close()``.
 
 
 .. method:: SGMLParser.get_starttag_text()
@@ -89,17 +98,27 @@ A single exception is defined as well:
    *attributes* argument is a list of ``(name, value)`` pairs containing the
    attributes found inside the tag's ``<>`` brackets.
 
-   The *name* has been translated to lower case. Double quotes and backslashes in
-   the *value* have been interpreted, as well as known character references and
-   known entity references terminated by a semicolon (normally, entity references
-   can be terminated by any non-alphanumerical character, but this would break the
+   The *name* has been translated to lower case.
+   Known character references and known entity references terminated by a semicolon
+   have been converted in the *value* (normally, entity references can be terminated
+   by any non-alphanumerical character, but this would break the
    very common case of ``<A HREF="url?spam=1&eggs=2">`` when ``eggs`` is a valid
    entity name).
 
-   For instance, for the tag ``<A HREF="http://www.cwi.nl/">``, this method would
-   be called as ``unknown_starttag('a', [('href', 'http://www.cwi.nl/')])``.  The
-   base implementation simply calls *method* with *attributes* as the only
-   argument.
+   For instance, given this input text:
+
+   ..  code-block:: xml
+
+       <A HREF="https://domain.example/">
+
+   and given that a subclass has defined a ``start_a`` method,
+   ``handle_starttag`` would be called with these arguments:
+
+   ..  code-block:: python
+
+       self.handle_starttag("a", self.start_a, [("href", "https://domain.example/")])
+
+   The base implementation simply calls *method* with *attributes* as the only argument.
 
 
 .. method:: SGMLParser.handle_endtag(tag, method)
@@ -130,7 +149,7 @@ A single exception is defined as well:
 
    Convert a character reference to a string, or ``None``.  *ref* is the reference
    passed in as a string.  In the base implementation, *ref* must be a decimal
-   number in the range 0--255.  It converts the code point found using the
+   number in the range 0--127.  It converts the code point found using the
    :meth:`convert_codepoint` method. If *ref* is invalid or out of range, this
    method returns ``None``.  This method is called by the default
    :meth:`handle_charref` implementation and by the attribute value parser.
@@ -172,20 +191,43 @@ A single exception is defined as well:
    does nothing.
 
 
-.. method:: SGMLParser.handle_decl(data)
+..  method:: SGMLParser.handle_decl(data)
 
-   Method called when an SGML declaration is read by the parser.  In practice, the
-   ``DOCTYPE`` declaration is the only thing observed in HTML, but the parser does
-   not discriminate among different (or broken) declarations.  Internal subsets in
-   a ``DOCTYPE`` declaration are not supported.  The *data* parameter will be the
-   entire contents of the declaration inside the ``<!``...\ ``>`` markup.  The
-   default implementation does nothing.
+    Method called when a ``DOCTYPE`` declaration is read by the parser.
+
+    Internal subsets in a ``DOCTYPE`` declaration are not supported.
+    The *data* parameter will be the entire contents of the declaration
+    inside the ``<!``...\ ``>`` markup.
+    For example, given this input text:
+
+    ..  code-block:: xml
+
+        <!DOCTYPE html>
+
+    Then this method will be called with the text ``"DOCTYPE html"``.
+
+    The default implementation does nothing.
+
+
+..  automethod:: SGMLParser.handle_pi
 
 
 .. method:: SGMLParser.report_unbalanced(tag)
 
    This method is called when an end tag is found which does not correspond to any
-   open element.
+   open element and has an ``end_{tag}()`` method defined.
+
+   For example, given this input text:
+
+   ..  code-block:: xml
+
+       </i>
+
+   then if the parser has an ``end_i()`` method defined,
+   ``report_unbalanced("i")`` will be called.
+
+   Note that the ``end_{tag}()`` method is not called in this situation;
+   only ``report_unbalanced(tag)`` will be called.
 
 
 .. method:: SGMLParser.unknown_starttag(tag, attributes)
@@ -206,6 +248,9 @@ A single exception is defined as well:
    Refer to :meth:`handle_charref` to determine what is handled by default.  It is
    intended to be overridden by a derived class; the base class implementation does
    nothing.
+
+
+..  automethod:: SGMLParser.unknown_decl
 
 
 .. method:: SGMLParser.unknown_entityref(ref)
