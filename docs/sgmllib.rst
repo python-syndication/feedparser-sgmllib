@@ -98,17 +98,27 @@ A single exception is defined as well:
    *attributes* argument is a list of ``(name, value)`` pairs containing the
    attributes found inside the tag's ``<>`` brackets.
 
-   The *name* has been translated to lower case. Double quotes and backslashes in
-   the *value* have been interpreted, as well as known character references and
-   known entity references terminated by a semicolon (normally, entity references
-   can be terminated by any non-alphanumerical character, but this would break the
+   The *name* has been translated to lower case.
+   Known character references and known entity references terminated by a semicolon
+   have been converted in the *value* (normally, entity references can be terminated
+   by any non-alphanumerical character, but this would break the
    very common case of ``<A HREF="url?spam=1&eggs=2">`` when ``eggs`` is a valid
    entity name).
 
-   For instance, for the tag ``<A HREF="http://www.cwi.nl/">``, this method would
-   be called as ``unknown_starttag('a', [('href', 'http://www.cwi.nl/')])``.  The
-   base implementation simply calls *method* with *attributes* as the only
-   argument.
+   For instance, given this input text:
+
+   ..  code-block:: xml
+
+       <A HREF="https://domain.example/">
+
+   and given that a subclass has defined a ``start_a`` method,
+   ``handle_starttag`` would be called with these arguments:
+
+   ..  code-block:: python
+
+       self.handle_starttag("a", self.start_a, [("href", "https://domain.example/")])
+
+   The base implementation simply calls *method* with *attributes* as the only argument.
 
 
 .. method:: SGMLParser.handle_endtag(tag, method)
