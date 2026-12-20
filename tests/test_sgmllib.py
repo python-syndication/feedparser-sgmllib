@@ -318,6 +318,29 @@ def test_illegal_declarations(event_collector):
     )
 
 
+def test_declaration_with_equals_sign_after_doctype(event_collector):
+    # A list is fed as one chunk; a string would be fed one character at a time.
+    event_collector.check_events(
+        ["<!DOCTYPE html><!spacer a=b>"],
+        [
+            ("decl", "DOCTYPE html"),
+            ("unknown decl", "spacer a=b"),
+        ],
+    )
+
+
+def test_declaration_with_equals_sign_after_doctype_parse_error(event_collector):
+    with pytest.raises(sgmllib.SGMLParseError, match=r"unexpected '\$' char"):
+        event_collector.feed("<!DOCTYPE foo $ >")
+    # The failed DOCTYPE remains unconsumed and would raise again.
+    event_collector.reset()
+
+    event_collector.check_events(
+        ["<!spacer a=b>"],
+        [("unknown decl", "spacer a=b")],
+    )
+
+
 def test_enumerated_attr_type(event_collector):
     s = "<!DOCTYPE doc [<!ATTLIST doc attr (a | b) >]>"
     event_collector.check_events(
