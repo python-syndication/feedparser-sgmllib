@@ -92,6 +92,9 @@ class SGMLParser(_markupbase.ParserBase):
         self._pending = StringIO()
         self._retry_at = 0
 
+        # An extension for the DOCTYPE scanner.
+        self._decl_otherchars = "="
+
         self.__starttag_text: str | None = None
         self._stack: list[str] = []
         # The number of times each tag appears in `self._stack`.
@@ -302,8 +305,14 @@ class SGMLParser(_markupbase.ParserBase):
             self._retry_at = 0
         # XXX if end: check for empty stack
 
-    # Extensions for the DOCTYPE scanner:
-    _decl_otherchars = "="
+    def parse_declaration(self, i: int) -> int:
+        # The stdlib sets `_decl_otherchars` to an empty string for each DOCTYPE
+        # and never restores it,
+        # which makes later declarations containing "=" raise an error.
+        try:
+            return super().parse_declaration(i)
+        finally:
+            self._decl_otherchars = "="
 
     # The stdlib versions of the next two methods copy `rawdata[j:]`
     # while scanning each `<!ELEMENT` declaration
