@@ -103,6 +103,10 @@ class SGMLParser(_markupbase.ParserBase):
         # An extension for the DOCTYPE scanner.
         self._decl_otherchars = "="
 
+        # Copy the class attribute so that changes to one instance's
+        # entity definitions don't affect other instances.
+        self.entitydefs = dict(type(self).entitydefs)
+
         self.__starttag_text: str | None = None
         self._stack: list[str] = []
         # The number of times each tag appears in `self._stack`.

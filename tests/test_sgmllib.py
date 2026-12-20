@@ -451,6 +451,13 @@ def test_only_decode_ascii(event_collector):
     )
 
 
+def test_entitydefs_is_not_shared_between_instances():
+    first = sgmllib.SGMLParser()
+    second = sgmllib.SGMLParser()
+
+    assert first.entitydefs is not second.entitydefs
+
+
 @pytest.mark.parametrize(
     "text",
     (
