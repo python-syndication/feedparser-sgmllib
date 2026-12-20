@@ -867,6 +867,19 @@ def test_feed_unresolved_token_peak_memory_scales_nicely():
     )
 
 
+def test_feed_preserves_lone_surrogates(event_collector):
+    # A `str` is fed one character at a time,
+    # so the lone surrogate is written to the pending buffer by itself.
+    event_collector.check_events("a\ud800b", [("data", "a\ud800b")])
+
+
+@pytest.mark.parametrize("data", (b"<a>", bytearray(b"<a>"), None, 1))
+def test_feed_rejects_non_str_with_type_error(event_collector, data):
+    match = f"string argument expected, got '{type(data).__name__}'"
+    with pytest.raises(TypeError, match=match):
+        event_collector.feed(data)
+
+
 def test_init_and_reset_functionality():
     """
     Verify that init and reset functionality work as intended.
