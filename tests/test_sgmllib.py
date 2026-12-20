@@ -267,6 +267,71 @@ def test_weird_starttags(event_collector, source, expected):
     event_collector.check_events(source, expected)
 
 
+@pytest.mark.parametrize(
+    "source, expected",
+    (
+        pytest.param(
+            "<br/>Line<b>x</b>",
+            [
+                ("starttag", "br", []),
+                ("data", "Line"),
+                ("starttag", "b", []),
+                ("data", "x"),
+                ("endtag", "b"),
+            ],
+            id="self-closing-tag",
+        ),
+        pytest.param(
+            '<br/><a href="http://example.com/">text</a>',
+            [
+                ("starttag", "br", []),
+                ("starttag", "a", [("href", "http://example.com/")]),
+                ("data", "text"),
+                ("endtag", "a"),
+            ],
+            id="self-closing-tag-before-url",
+        ),
+        pytest.param(
+            "<br/ >Line<b>x</b>",
+            [
+                ("starttag", "br", []),
+                ("data", "Line"),
+                ("starttag", "b", []),
+                ("data", "x"),
+                ("endtag", "b"),
+            ],
+            id="slash-before-closing-bracket-with-space",
+        ),
+        pytest.param(
+            "<br/>and/or",
+            [
+                ("starttag", "br", []),
+                ("data", "and/or"),
+            ],
+            id="self-closing-tag-before-text-with-slash",
+        ),
+        pytest.param(
+            "<b/x<i/>y",
+            [
+                ("starttag", "b", []),
+                ("starttag", "i", []),
+                ("data", "y"),
+            ],
+            id="slash-before-next-opening-bracket",
+        ),
+    ),
+)
+@pytest.mark.parametrize(
+    "split",
+    (list, lambda source: [source]),
+    ids=["one-character-at-a-time", "single-chunk"],
+)
+def test_shorttag_does_not_consume_following_markup(
+    event_collector, split, source, expected
+):
+    event_collector.check_events(split(source), expected)
+
+
 def test_declaration_junk_chars(check_parse_error):
     check_parse_error("<!DOCTYPE foo $ >")
 

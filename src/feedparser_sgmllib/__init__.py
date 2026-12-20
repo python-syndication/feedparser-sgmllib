@@ -35,7 +35,7 @@ charref = re.compile("&#([0-9]+|[xX][0-9a-fA-F]+);")
 
 starttagopen = re.compile("<[>a-zA-Z]")
 shorttagopen = re.compile("<[a-zA-Z][-.a-zA-Z0-9]*/")
-shorttag = re.compile("<([a-zA-Z][-.a-zA-Z0-9]*)/([^/]*)/")
+shorttag = re.compile("<([a-zA-Z][-.a-zA-Z0-9]*)/([^/<>]*)/")
 piclose = re.compile(">")
 endbracket = re.compile("[<>]")
 tagfind = re.compile("[a-zA-Z][-_.:a-zA-Z0-9]*")
@@ -427,14 +427,10 @@ class SGMLParser(_markupbase.ParserBase):
         self.__starttag_text = None
         start_pos = i
         rawdata = self.rawdata
-        if shorttagopen.match(rawdata, i):
+        if shorttagopen.match(rawdata, i) and (match := shorttag.match(rawdata, i)):
             # SGML shorthand: <tag/data/ == <tag>data</tag>
             # XXX Can data contain &... (entity or char refs)?
-            # XXX Can data contain < or > (tag characters)?
             # XXX Can there be whitespace before the first /?
-            match = shorttag.match(rawdata, i)
-            if not match:
-                return -1
             tag, data = match.group(1, 2)
             self.__starttag_text = f"<{tag}/"
             tag = tag.lower()
