@@ -28,13 +28,14 @@ jobs:
           # Pre-release Python versions are listed first
           # so that they are not used as the default 'python' command.
           python-version: |
-            3.15
+            3.16
 
             3.10
             3.11
             3.12
             3.13
             3.14
+            3.15
 
       - name: 'Setup uv'
         uses: 'astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39' # v8.2.0
