@@ -604,6 +604,33 @@ def test_endtag_with_no_valid_tag_name_does_not_close_open_tag(nested_tag_collec
 
 
 @pytest.mark.parametrize(
+    "open_tag, end_tag",
+    (
+        pytest.param("k", "\N{KELVIN SIGN}", id="kelvin-sign-lowercases-to-k"),
+        pytest.param(
+            "i",
+            "\N{LATIN CAPITAL LETTER I WITH DOT ABOVE}",
+            id="dotted-capital-i-lowercases-to-i-plus-combining-dot",
+        ),
+    ),
+)
+def test_endtag_with_non_ascii_name_does_not_close_ascii_tag(
+    event_collector, open_tag, end_tag
+):
+    """Verify only ASCII letters are case-folded in end tag names."""
+
+    event_collector.check_events(
+        f"<{open_tag}>x</{end_tag}>y",
+        [
+            ("starttag", open_tag, []),
+            ("data", "x"),
+            ("endtag", end_tag),
+            ("data", "y"),
+        ],
+    )
+
+
+@pytest.mark.parametrize(
     "source, expected_events",
     (
         pytest.param(
