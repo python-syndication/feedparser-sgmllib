@@ -12,6 +12,7 @@
 import _markupbase
 import collections
 import re
+import string
 import sys
 import typing as t
 
@@ -42,6 +43,12 @@ attrfind = re.compile(
     r"\s*([a-zA-Z_][-:.a-zA-Z_0-9]*)[$]?(\s*=\s*"
     r'(\'[^\']*\'|"[^"]*"|[][\-a-zA-Z0-9./,:;+*%?!&$\(\)_#=~\'"@]*))?'
 )
+
+
+# `str.lower()` also folds non-ASCII characters into ASCII ones
+# (for example, KELVIN SIGN becomes "k").
+# This translation table ensures ASCII-only lowercasing of end tags.
+_ascii_lowercase = str.maketrans(string.ascii_uppercase, string.ascii_lowercase)
 
 
 class SGMLParseError(RuntimeError):
@@ -491,7 +498,7 @@ class SGMLParser(_markupbase.ParserBase):
         if not match:
             return -1
         j = match.start(0)
-        tag = rawdata[i + 2 : j].strip().lower()
+        tag = rawdata[i + 2 : j].strip().translate(_ascii_lowercase)
         if rawdata[j] == ">":
             j = j + 1
         self.finish_endtag(tag)
