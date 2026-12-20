@@ -10,6 +10,7 @@
 
 
 import _markupbase
+import collections
 import re
 import typing as t
 
@@ -92,7 +93,10 @@ class SGMLParser(_markupbase.ParserBase):
         self._retry_at = 0
 
         self.__starttag_text: str | None = None
-        self.stack: list[str] = []
+        self._stack: list[str] = []
+        # The number of times each tag appears in `self._stack`.
+        # This avoids scanning the whole stack to find out whether a tag is open.
+        self._stack_counts: collections.Counter[str] = collections.Counter()
         self.lasttag = "???"
         self.nomoretags = 0
         self.literal = 0
@@ -107,7 +111,8 @@ class SGMLParser(_markupbase.ParserBase):
         self._retry_at = 0
 
         self.__starttag_text = None
-        self.stack = []
+        self._stack = []
+        self._stack_counts = collections.Counter()
         self.lasttag = "???"
         self.nomoretags = 0
         self.literal = 0
@@ -425,7 +430,8 @@ class SGMLParser(_markupbase.ParserBase):
                 self.handle_starttag(tag, method, attrs)
                 return 0
         else:
-            self.stack.append(tag)
+            self._stack.append(tag)
+            self._stack_counts[tag] += 1
             self.handle_starttag(tag, method, attrs)
             return 1
 
@@ -434,12 +440,12 @@ class SGMLParser(_markupbase.ParserBase):
         if (match := tagfind.match(tag)) is not None:
             tag = match.group(0)
         if not tag:
-            found = len(self.stack) - 1
+            found = len(self._stack) - 1
             if found < 0:
                 self.unknown_endtag(tag)
                 return
         else:
-            if tag not in self.stack:
+            if tag not in self._stack_counts:
                 try:
                     getattr(self, "end_" + tag)
                 except AttributeError:
@@ -447,19 +453,22 @@ class SGMLParser(_markupbase.ParserBase):
                 else:
                     self.report_unbalanced(tag)
                 return
-            found = len(self.stack)
-            for i, stack_tag in enumerate(reversed(self.stack)):
+            found = len(self._stack)
+            for i, stack_tag in enumerate(reversed(self._stack)):
                 if stack_tag == tag:
-                    found = len(self.stack) - 1 - i
+                    found = len(self._stack) - 1 - i
                     break
-        while len(self.stack) > found:
-            tag = self.stack[-1]
+        while len(self._stack) > found:
+            tag = self._stack[-1]
             method: t.Callable[[], t.Any] | None = getattr(self, "end_" + tag, None)
             if method is not None:
                 self.handle_endtag(tag, method)
             else:
                 self.unknown_endtag(tag)
-            del self.stack[-1]
+            del self._stack[-1]
+            self._stack_counts[tag] -= 1
+            if not self._stack_counts[tag]:
+                del self._stack_counts[tag]
 
     # Overridable -- handle start tag
     def handle_starttag(

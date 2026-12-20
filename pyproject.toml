@@ -92,6 +92,9 @@ include = [
 # ------
 
 [tool.pytest]
+testpaths = [
+    "tests",
+]
 addopts = [
     "--color=yes",
 ]

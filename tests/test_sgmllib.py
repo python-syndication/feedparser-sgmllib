@@ -477,13 +477,13 @@ def test_endtag_closes_innermost_matching_tag(nested_tag_collector):
         ("start_a", [("id", "2")]),
         ("end_a",),
     ]
-    assert nested_tag_collector.stack == ["a", "b"]
+    assert nested_tag_collector._stack == ["a", "b"]
 
     # The innermost <a> (id=2) should be closed, and <b> should still be open.
     # Therefore, `end_b` should be called, not `unknown_endtag`.
     nested_tag_collector.feed("</b>")
     assert nested_tag_collector.events[-1] == ("end_b",)
-    assert nested_tag_collector.stack == ["a"]
+    assert nested_tag_collector._stack == ["a"]
 
 
 @pytest.mark.parametrize(
@@ -510,7 +510,7 @@ def test_endtag_with_trailing_content_still_closes_tag(
             ("data", "after"),
         ],
     )
-    assert cdata_event_collector.stack == []
+    assert cdata_event_collector._stack == []
 
 
 def test_endtag_with_no_valid_tag_name_does_not_close_open_tag(nested_tag_collector):
@@ -522,7 +522,137 @@ def test_endtag_with_no_valid_tag_name_does_not_close_open_tag(nested_tag_collec
         ("start_a", []),
         ("unknown_endtag", "123"),
     ]
-    assert nested_tag_collector.stack == ["a"]
+    assert nested_tag_collector._stack == ["a"]
+
+
+@pytest.mark.parametrize(
+    "source, expected_events",
+    (
+        pytest.param(
+            "<e></e>",
+            ["do_e", "unknown_endtag 'e'"],
+            id="end-tag-for-do-method-tag-is-unknown",
+        ),
+        pytest.param(
+            "</>",
+            ["unknown_endtag ''"],
+            id="empty-end-tag-with-no-open-tags-is-unknown",
+        ),
+        pytest.param(
+            "<a><b></></>",
+            ["start_a", "start_b", "end_b", "end_a"],
+            id="empty-end-tag-closes-innermost-tag",
+        ),
+        pytest.param(
+            "<a><b></a></b>",
+            ["start_a", "start_b", "end_b", "end_a", "report_unbalanced b"],
+            id="tag-closed-by-outer-end-tag-is-no-longer-open",
+        ),
+        pytest.param(
+            "<a><a></a></a></a>",
+            ["start_a", "start_a", "end_a", "end_a", "report_unbalanced a"],
+            id="duplicate-open-tags-are-closed-one-at-a-time",
+        ),
+        pytest.param(
+            "<a/x/",
+            ["start_a", "data x", "end_a"],
+            id="shorttag-closes-its-tag",
+        ),
+    ),
+)
+def test_endtag_dispatches_to_expected_handlers(
+    end_tag_collector, source, expected_events
+):
+    """Pin which handler each end tag reaches, including after tags closed."""
+
+    end_tag_collector.feed(source)
+    end_tag_collector.close()
+
+    assert end_tag_collector.events == expected_events
+
+
+def test_endtag_handler_exception_leaves_tag_open(end_tag_collector):
+    """If an end handler raises, its tag stays open and can be closed later."""
+
+    end_tag_collector.finish_starttag("a", [])
+    end_tag_collector.finish_starttag("b", [])
+    end_tag_collector.fail_in_end_b = True
+
+    with pytest.raises(RuntimeError):
+        end_tag_collector.finish_endtag("a")
+
+    assert end_tag_collector._stack == ["a", "b"]
+    assert end_tag_collector._stack_counts == {"a": 1, "b": 1}
+
+    end_tag_collector.fail_in_end_b = False
+    end_tag_collector.finish_endtag("b")
+
+    assert end_tag_collector.events == ["start_a", "start_b", "end_b"]
+
+
+def test_reset_forgets_open_tags(end_tag_collector):
+    end_tag_collector.feed("<a><b>")
+    end_tag_collector.reset()
+    end_tag_collector.feed("</a></b>")
+
+    assert end_tag_collector.events == [
+        "start_a",
+        "start_b",
+        "report_unbalanced a",
+        "report_unbalanced b",
+    ]
+
+
+class StackDepthParser(sgmllib.SGMLParser):
+    def start_a(self, attrs):
+        pass
+
+    def start_b(self, attrs):
+        pass
+
+
+@pytest.mark.parametrize(
+    "build_source",
+    (
+        pytest.param(lambda n: "<a>" * n + "</x>" * n, id="unopened-end-tags"),
+        pytest.param(
+            lambda n: "<a>" * n + "<b></b>" * n,
+            id="tags-opened-and-closed-above-deep-stack",
+        ),
+    ),
+)
+def test_endtag_scales_cpu_time_linearly_with_stack_depth(build_source):
+    """
+    Verify that end tags don't cost time proportional to the stack depth.
+
+    Previously, each end tag was checked with code like `tag not in stack`,
+    which scanned the whole stack.
+    Many end tags after a deeply nested run of start tags
+    were therefore quadratically expensive.
+
+    The same input is parsed at two sizes; the second is 8x the first.
+    Linear behavior takes about 8x as long and quadratic behavior about 64x.
+    """
+
+    small = 2_500
+    large = small * 8
+    durations = []
+    for n in (small, large):
+        parser = StackDepthParser()
+        start = time.process_time()
+        parser.feed(build_source(n))
+        parser.close()
+        durations.append(time.process_time() - start)
+    small_time, large_time = durations
+
+    # The 0.005 floor keeps a near-zero `small_time` from making the limit too tight.
+    # The 20x limit lies between the ~8x increase expected for linear behavior
+    # and the ~64x increase expected for quadratic behavior.
+    assert large_time < max(small_time, 0.005) * 20, (
+        f"Parsing {large:,} tags took {large_time:.3f}s "
+        f"but {small:,} tags took {small_time:.3f}s. "
+        "This suggests quadratic behavior."
+    )
 
 
 @pytest.mark.parametrize(
