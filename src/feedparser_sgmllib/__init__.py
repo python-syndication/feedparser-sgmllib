@@ -305,6 +305,86 @@ class SGMLParser(_markupbase.ParserBase):
     # Extensions for the DOCTYPE scanner:
     _decl_otherchars = "="
 
+    # The stdlib versions of the next two methods copy `rawdata[j:]`
+    # while scanning each `<!ELEMENT` declaration
+    # and each `<!ATTLIST` declaration with an enumerated type or a `#` constraint.
+    # That is quadratic CPU usage for large DOCTYPE internal subsets.
+    # These versions use `str.find()` and indexing instead.
+
+    if t.TYPE_CHECKING:
+        # The typeshed stubs for `_markupbase` omit this method.
+        def _scan_name(self, i: int, declstartpos: int) -> tuple[str | None, int]: ...
+
+    # Scan past an `<!ELEMENT` declaration.
+    def _parse_doctype_element(self, i: int, declstartpos: int) -> int:
+        name, j = self._scan_name(i, declstartpos)
+        if j == -1:
+            return -1
+        # The content model is not parsed; skip ahead to the closing '>'.
+        end = self.rawdata.find(">", j)
+        if end == -1:
+            return -1
+        return end + 1
+
+    # Scan past an `<!ATTLIST` declaration.
+    def _parse_doctype_attlist(self, i: int, declstartpos: int) -> int:
+        rawdata = self.rawdata
+        n = len(rawdata)
+        name, j = self._scan_name(i, declstartpos)
+        c = rawdata[j : j + 1]
+        if c == "":
+            return -1
+        if c == ">":
+            return j + 1
+        while True:
+            # Scan a series of attribute descriptions.
+            # This is simplified; each description is
+            # `name type [value] [#constraint]`.
+            name, j = self._scan_name(j, declstartpos)
+            if j < 0:
+                return j
+            c = rawdata[j : j + 1]
+            if c == "":
+                return -1
+            if c == "(":
+                # This is an enumerated type, so look for the closing ')'.
+                close = rawdata.find(")", j)
+                if close == -1:
+                    return -1
+                j = close + 1
+                while rawdata[j : j + 1].isspace():
+                    j = j + 1
+                if j >= n:
+                    # The buffer ends here, so the declaration is incomplete.
+                    return -1
+            else:
+                name, j = self._scan_name(j, declstartpos)
+            c = rawdata[j : j + 1]
+            if not c:
+                return -1
+            if c in "'\"":
+                m = _markupbase._declstringlit_match(rawdata, j)  # type: ignore[attr-defined]
+                if m:
+                    j = m.end()
+                else:
+                    return -1
+                c = rawdata[j : j + 1]
+                if not c:
+                    return -1
+            if c == "#":
+                if j + 1 == n:
+                    # The buffer ends after the '#', so the declaration is incomplete.
+                    return -1
+                name, j = self._scan_name(j + 1, declstartpos)
+                if j < 0:
+                    return j
+                c = rawdata[j : j + 1]
+                if not c:
+                    return -1
+            if c == ">":
+                # The declaration is complete.
+                return j + 1
+
     # Internal -- parse processing instr, return length or -1 if not terminated
     def parse_pi(self, i: int) -> int:
         rawdata = self.rawdata
