@@ -328,6 +328,61 @@ def test_enumerated_attr_type(event_collector):
     )
 
 
+def test_doctype_subset_enumerated_attr_type_fed_one_character_at_a_time(
+    event_collector,
+):
+    """Pin the events for an enumerated attribute type fed one character at a time."""
+
+    source = "<!DOCTYPE x [<!ATTLIST a b (c | d) 'c'>]>"
+    event_collector.check_events(
+        list(source),
+        [("decl", "DOCTYPE x [<!ATTLIST a b (c | d) 'c'>]")],
+    )
+
+
+@pytest.mark.parametrize(
+    "declaration",
+    (
+        pytest.param("<!ELEMENT a b>", id="element"),
+        pytest.param("<!ATTLIST a b CDATA #IMPLIED>", id="attlist-constraint"),
+        pytest.param("<!ATTLIST a b (c | d) 'c'>", id="attlist-enumerated"),
+    ),
+)
+def test_doctype_subset_scales_cpu_time_linearly(declaration):
+    """
+    Verify that CPU time grows roughly linearly with the size of a DOCTYPE subset.
+
+    Previously, the stdlib scanner copied the rest of the buffer (`rawdata[j:]`)
+    for `<!ELEMENT` declarations and for `<!ATTLIST` declarations
+    that have an enumerated type or a `#` constraint.
+    Large subsets were therefore quadratically expensive.
+
+    The same input is parsed at two sizes; the second is 16x the first.
+    Linear behavior takes about 16x as long.
+    The old behavior took roughly 50x to 90x as long.
+    """
+
+    small = 50_000
+    large = small * 16
+    durations = []
+    for size in (small, large):
+        parser = sgmllib.SGMLParser()
+        start = time.process_time()
+        parser.feed("<!DOCTYPE x [" + declaration * (size // len(declaration)) + "]>")
+        parser.close()
+        durations.append(time.process_time() - start)
+    small_time, large_time = durations
+
+    # The 0.005 floor keeps a near-zero `small_time` from making the limit too tight.
+    # The 32x limit lies between the ~16x increase expected for linear behavior
+    # and the ~50x or greater increase observed for the old behavior.
+    assert large_time < max(small_time, 0.005) * 32, (
+        f"Parsing {large:,} characters took {large_time:.3f}s "
+        f"but {small:,} characters took {small_time:.3f}s. "
+        "This suggests quadratic behavior."
+    )
+
+
 @pytest.fixture(scope="session")
 def _sgml_input_html():
     # Read the file exactly once.
