@@ -733,6 +733,24 @@ def test_endtag_scales_cpu_time_linearly_with_stack_depth(build_source):
     )
 
 
+def test_open_tags_with_the_same_name_share_one_string_object():
+    """
+    Verify that the stack doesn't hold a separate string for each open tag.
+
+    Deeply nested start tags would otherwise cost
+    a new string object per open tag, in addition to the stack pointer.
+    """
+
+    class OpenTagParser(sgmllib.SGMLParser):
+        def start_div(self, attrs): ...
+
+    parser = OpenTagParser()
+    parser.feed("<div><DIV><div>")
+
+    assert parser._stack == ["div", "div", "div"]
+    assert parser._stack[0] is parser._stack[1] is parser._stack[2]
+
+
 @pytest.mark.parametrize(
     "prefix",
     (
