@@ -12,6 +12,7 @@
 import _markupbase
 import collections
 import re
+import sys
 import typing as t
 
 from ._compat import StringIO
@@ -519,6 +520,9 @@ class SGMLParser(_markupbase.ParserBase):
                 self.handle_starttag(tag, method, attrs)
                 return 0
         else:
+            # Interning makes repeated tags share one string object
+            # instead of each stack entry holding its own copy.
+            tag = sys.intern(tag)
             self._stack.append(tag)
             self._stack_counts[tag] += 1
             self.handle_starttag(tag, method, attrs)
