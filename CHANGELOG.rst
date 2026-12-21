@@ -20,6 +20,75 @@ Please see the fragment files in the `changelog.d directory`_.
 
 ..  scriv-insert-here
 
+.. _changelog-2.2.0:
+
+2.2.0 - 2026-12-21
+==================
+
+Python support
+--------------
+
+*   Support Python 3.16.
+
+Fixed
+-----
+
+*   Fix quadratic CPU usage when parsing many end tags after deeply nested start tags.
+*   Fix quadratic CPU usage when parsing large DOCTYPE subsets.
+*   Reduce memory usage when parsing deeply nested start tags
+    by sharing one string object per tag name instead of one per open tag.
+*   Fix parsing of declarations containing ``=`` after a DOCTYPE.
+
+    Previously, an unquoted equals sign in a non-DOCTYPE declaration
+    that appeared after a DOCTYPE raised ``SGMLParseError``.
+    For example, ``<!DOCTYPE html><!FOO a=b>`` failed to parse.
+
+*   Match ``io.StringIO`` input handling on Python 3.10 and 3.11.
+
+    Lone surrogates no longer raise ``UnicodeEncodeError``,
+    and non-string input raises ``TypeError`` instead of ``AttributeError``.
+
+*   Fix non-ASCII end tags closing unrelated ASCII start tags.
+
+    For example, ``</K>`` (using KELVIN SIGN) no longer closes ``<k>``.
+
+*   Stop sharing entity definitions between parser instances.
+
+    Each parser now gets its own copy of ``entitydefs``,
+    so changing it on one instance no longer affects other instances.
+
+*   Fix self-closing tags swallowing the markup that follows.
+
+    For example, ``<br/><a href="http://example.com/">``
+    no longer treats the text up to the first ``/`` in the URL as data.
+
+    SGML shorttag data (``<tag/data/``) can no longer contain ``<`` or ``>``.
+    A ``<tag/`` that is not a shorttag is parsed as an ordinary start tag.
+
+Removed
+-------
+
+*   Remove the ``verbose`` init parameter and its only usage site.
+
+Documentation
+-------------
+
+*   Fix the ``convert_charref()`` ``ref`` parameter range constraint.
+*   Expand and clarify the SGML constructs that are handled.
+*   Document the ``handle_pi`` method.
+*   Fix inaccuracies in the ``handle_starttag`` documentation.
+*   Clarify when ``handle_decl`` is called and provide an example.
+*   Clarify when the ``report_unbalanced`` method will be called.
+
+    feedparser does not currently override this method.
+
+*   Document the ``unknown_decl`` method.
+
+    It exists and is called by the base implementation in ``_markupbase``
+    but was not previously documented here.
+
+    feedparser does not currently override this method.
+
 .. _changelog-2.1.0:
 
 2.1.0 - 2026-08-02
