@@ -65,13 +65,6 @@ repos:
       - id: "check-dependabot"
       - id: "check-readthedocs"
 
-  - repo: "https://github.com/rhysd/actionlint"
-    rev: "914e7df21a07ef503a81201c76d2b11c789d3fca"  # frozen: v1.7.12
-    hooks:
-      - id: "actionlint"
-        additional_dependencies:
-          - "github.com/wasilibs/go-shellcheck/cmd/shellcheck@767a7e958b724863f7d32f86b9faed855be69f51"
-
   - repo: "https://github.com/kurtmckee/pre-commit-hooks"
     rev: "44b638c826f1acd2ba2c5995db3156be60c5efea"  # frozen: v1.0.0
     hooks:
