@@ -1,3 +1,5 @@
+# https://docs.readthedocs.com/platform/stable/config-file/v2.html#build-os
+
 version: 2
 
 build:
