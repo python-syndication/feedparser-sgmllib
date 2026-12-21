@@ -9,12 +9,12 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  UV_VERSION: '0.11.29'
+  UV_VERSION: '0.13.16'
 
 jobs:
   test:
     name: 'Test'
-    runs-on: 'ubuntu-24.04'
+    runs-on: 'ubuntu-26.04-arm'
     steps:
       - name: 'Checkout'
         uses: 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0' # v7.0.0
@@ -28,13 +28,14 @@ jobs:
           # Pre-release Python versions are listed first
           # so that they are not used as the default 'python' command.
           python-version: |
-            3.15
+            3.16
 
             3.10
             3.11
             3.12
             3.13
             3.14
+            3.15
 
       - name: 'Setup uv'
         uses: 'astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39' # v8.2.0
@@ -50,7 +51,7 @@ jobs:
 
   lint:
     name: 'Lint'
-    runs-on: 'ubuntu-24.04'
+    runs-on: 'ubuntu-slim'
     steps:
       - name: 'Checkout'
         uses: 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0' # v7.0.0

@@ -154,3 +154,47 @@ class NestedTagCollector(sgmllib.SGMLParser):
 @pytest.fixture
 def nested_tag_collector() -> NestedTagCollector:
     return NestedTagCollector()
+
+
+class EndTagCollector(sgmllib.SGMLParser):
+    """Record how each kind of start tag and end tag is dispatched.
+
+    * ``a`` and ``b`` have both ``start_`` and ``end_`` methods.
+    * ``e`` has only a ``do_`` method.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.events = []
+        self.fail_in_end_b = False
+
+    def start_a(self, attrs):
+        self.events.append("start_a")
+
+    def end_a(self):
+        self.events.append("end_a")
+
+    def start_b(self, attrs):
+        self.events.append("start_b")
+
+    def end_b(self):
+        if self.fail_in_end_b:
+            raise RuntimeError("end_b failed")
+        self.events.append("end_b")
+
+    def do_e(self, attrs):
+        self.events.append("do_e")
+
+    def unknown_endtag(self, tag):
+        self.events.append(f"unknown_endtag {tag!r}")
+
+    def report_unbalanced(self, tag):
+        self.events.append(f"report_unbalanced {tag}")
+
+    def handle_data(self, data):
+        self.events.append(f"data {data}")
+
+
+@pytest.fixture
+def end_tag_collector() -> EndTagCollector:
+    return EndTagCollector()

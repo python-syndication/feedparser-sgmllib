@@ -267,6 +267,71 @@ def test_weird_starttags(event_collector, source, expected):
     event_collector.check_events(source, expected)
 
 
+@pytest.mark.parametrize(
+    "source, expected",
+    (
+        pytest.param(
+            "<br/>Line<b>x</b>",
+            [
+                ("starttag", "br", []),
+                ("data", "Line"),
+                ("starttag", "b", []),
+                ("data", "x"),
+                ("endtag", "b"),
+            ],
+            id="self-closing-tag",
+        ),
+        pytest.param(
+            '<br/><a href="http://example.com/">text</a>',
+            [
+                ("starttag", "br", []),
+                ("starttag", "a", [("href", "http://example.com/")]),
+                ("data", "text"),
+                ("endtag", "a"),
+            ],
+            id="self-closing-tag-before-url",
+        ),
+        pytest.param(
+            "<br/ >Line<b>x</b>",
+            [
+                ("starttag", "br", []),
+                ("data", "Line"),
+                ("starttag", "b", []),
+                ("data", "x"),
+                ("endtag", "b"),
+            ],
+            id="slash-before-closing-bracket-with-space",
+        ),
+        pytest.param(
+            "<br/>and/or",
+            [
+                ("starttag", "br", []),
+                ("data", "and/or"),
+            ],
+            id="self-closing-tag-before-text-with-slash",
+        ),
+        pytest.param(
+            "<b/x<i/>y",
+            [
+                ("starttag", "b", []),
+                ("starttag", "i", []),
+                ("data", "y"),
+            ],
+            id="slash-before-next-opening-bracket",
+        ),
+    ),
+)
+@pytest.mark.parametrize(
+    "split",
+    (list, lambda source: [source]),
+    ids=["one-character-at-a-time", "single-chunk"],
+)
+def test_shorttag_does_not_consume_following_markup(
+    event_collector, split, source, expected
+):
+    event_collector.check_events(split(source), expected)
+
+
 def test_declaration_junk_chars(check_parse_error):
     check_parse_error("<!DOCTYPE foo $ >")
 
@@ -318,6 +383,29 @@ def test_illegal_declarations(event_collector):
     )
 
 
+def test_declaration_with_equals_sign_after_doctype(event_collector):
+    # A list is fed as one chunk; a string would be fed one character at a time.
+    event_collector.check_events(
+        ["<!DOCTYPE html><!spacer a=b>"],
+        [
+            ("decl", "DOCTYPE html"),
+            ("unknown decl", "spacer a=b"),
+        ],
+    )
+
+
+def test_declaration_with_equals_sign_after_doctype_parse_error(event_collector):
+    with pytest.raises(sgmllib.SGMLParseError, match=r"unexpected '\$' char"):
+        event_collector.feed("<!DOCTYPE foo $ >")
+    # The failed DOCTYPE remains unconsumed and would raise again.
+    event_collector.reset()
+
+    event_collector.check_events(
+        ["<!spacer a=b>"],
+        [("unknown decl", "spacer a=b")],
+    )
+
+
 def test_enumerated_attr_type(event_collector):
     s = "<!DOCTYPE doc [<!ATTLIST doc attr (a | b) >]>"
     event_collector.check_events(
@@ -325,6 +413,61 @@ def test_enumerated_attr_type(event_collector):
         [
             ("decl", "DOCTYPE doc [<!ATTLIST doc attr (a | b) >]"),
         ],
+    )
+
+
+def test_doctype_subset_enumerated_attr_type_fed_one_character_at_a_time(
+    event_collector,
+):
+    """Pin the events for an enumerated attribute type fed one character at a time."""
+
+    source = "<!DOCTYPE x [<!ATTLIST a b (c | d) 'c'>]>"
+    event_collector.check_events(
+        list(source),
+        [("decl", "DOCTYPE x [<!ATTLIST a b (c | d) 'c'>]")],
+    )
+
+
+@pytest.mark.parametrize(
+    "declaration",
+    (
+        pytest.param("<!ELEMENT a b>", id="element"),
+        pytest.param("<!ATTLIST a b CDATA #IMPLIED>", id="attlist-constraint"),
+        pytest.param("<!ATTLIST a b (c | d) 'c'>", id="attlist-enumerated"),
+    ),
+)
+def test_doctype_subset_scales_cpu_time_linearly(declaration):
+    """
+    Verify that CPU time grows roughly linearly with the size of a DOCTYPE subset.
+
+    Previously, the stdlib scanner copied the rest of the buffer (`rawdata[j:]`)
+    for `<!ELEMENT` declarations and for `<!ATTLIST` declarations
+    that have an enumerated type or a `#` constraint.
+    Large subsets were therefore quadratically expensive.
+
+    The same input is parsed at two sizes; the second is 16x the first.
+    Linear behavior takes about 16x as long.
+    The old behavior took roughly 50x to 90x as long.
+    """
+
+    small = 50_000
+    large = small * 16
+    durations = []
+    for size in (small, large):
+        parser = sgmllib.SGMLParser()
+        start = time.process_time()
+        parser.feed("<!DOCTYPE x [" + declaration * (size // len(declaration)) + "]>")
+        parser.close()
+        durations.append(time.process_time() - start)
+    small_time, large_time = durations
+
+    # The 0.005 floor keeps a near-zero `small_time` from making the limit too tight.
+    # The 32x limit lies between the ~16x increase expected for linear behavior
+    # and the ~50x or greater increase observed for the old behavior.
+    assert large_time < max(small_time, 0.005) * 32, (
+        f"Parsing {large:,} characters took {large_time:.3f}s "
+        f"but {small:,} characters took {small_time:.3f}s. "
+        "This suggests quadratic behavior."
     )
 
 
@@ -371,6 +514,13 @@ def test_only_decode_ascii(event_collector):
             ),
         ],
     )
+
+
+def test_entitydefs_is_not_shared_between_instances():
+    first = sgmllib.SGMLParser()
+    second = sgmllib.SGMLParser()
+
+    assert first.entitydefs is not second.entitydefs
 
 
 @pytest.mark.parametrize(
@@ -477,13 +627,13 @@ def test_endtag_closes_innermost_matching_tag(nested_tag_collector):
         ("start_a", [("id", "2")]),
         ("end_a",),
     ]
-    assert nested_tag_collector.stack == ["a", "b"]
+    assert nested_tag_collector._stack == ["a", "b"]
 
     # The innermost <a> (id=2) should be closed, and <b> should still be open.
     # Therefore, `end_b` should be called, not `unknown_endtag`.
     nested_tag_collector.feed("</b>")
     assert nested_tag_collector.events[-1] == ("end_b",)
-    assert nested_tag_collector.stack == ["a"]
+    assert nested_tag_collector._stack == ["a"]
 
 
 @pytest.mark.parametrize(
@@ -510,7 +660,7 @@ def test_endtag_with_trailing_content_still_closes_tag(
             ("data", "after"),
         ],
     )
-    assert cdata_event_collector.stack == []
+    assert cdata_event_collector._stack == []
 
 
 def test_endtag_with_no_valid_tag_name_does_not_close_open_tag(nested_tag_collector):
@@ -522,7 +672,182 @@ def test_endtag_with_no_valid_tag_name_does_not_close_open_tag(nested_tag_collec
         ("start_a", []),
         ("unknown_endtag", "123"),
     ]
-    assert nested_tag_collector.stack == ["a"]
+    assert nested_tag_collector._stack == ["a"]
+
+
+@pytest.mark.parametrize(
+    "open_tag, end_tag",
+    (
+        pytest.param("k", "\N{KELVIN SIGN}", id="kelvin-sign-lowercases-to-k"),
+        pytest.param(
+            "i",
+            "\N{LATIN CAPITAL LETTER I WITH DOT ABOVE}",
+            id="dotted-capital-i-lowercases-to-i-plus-combining-dot",
+        ),
+    ),
+)
+def test_endtag_with_non_ascii_name_does_not_close_ascii_tag(
+    event_collector, open_tag, end_tag
+):
+    """Verify only ASCII letters are case-folded in end tag names."""
+
+    event_collector.check_events(
+        f"<{open_tag}>x</{end_tag}>y",
+        [
+            ("starttag", open_tag, []),
+            ("data", "x"),
+            ("endtag", end_tag),
+            ("data", "y"),
+        ],
+    )
+
+
+@pytest.mark.parametrize(
+    "source, expected_events",
+    (
+        pytest.param(
+            "<e></e>",
+            ["do_e", "unknown_endtag 'e'"],
+            id="end-tag-for-do-method-tag-is-unknown",
+        ),
+        pytest.param(
+            "</>",
+            ["unknown_endtag ''"],
+            id="empty-end-tag-with-no-open-tags-is-unknown",
+        ),
+        pytest.param(
+            "<a><b></></>",
+            ["start_a", "start_b", "end_b", "end_a"],
+            id="empty-end-tag-closes-innermost-tag",
+        ),
+        pytest.param(
+            "<a><b></a></b>",
+            ["start_a", "start_b", "end_b", "end_a", "report_unbalanced b"],
+            id="tag-closed-by-outer-end-tag-is-no-longer-open",
+        ),
+        pytest.param(
+            "<a><a></a></a></a>",
+            ["start_a", "start_a", "end_a", "end_a", "report_unbalanced a"],
+            id="duplicate-open-tags-are-closed-one-at-a-time",
+        ),
+        pytest.param(
+            "<a/x/",
+            ["start_a", "data x", "end_a"],
+            id="shorttag-closes-its-tag",
+        ),
+    ),
+)
+def test_endtag_dispatches_to_expected_handlers(
+    end_tag_collector, source, expected_events
+):
+    """Pin which handler each end tag reaches, including after tags closed."""
+
+    end_tag_collector.feed(source)
+    end_tag_collector.close()
+
+    assert end_tag_collector.events == expected_events
+
+
+def test_endtag_handler_exception_leaves_tag_open(end_tag_collector):
+    """If an end handler raises, its tag stays open and can be closed later."""
+
+    end_tag_collector.finish_starttag("a", [])
+    end_tag_collector.finish_starttag("b", [])
+    end_tag_collector.fail_in_end_b = True
+
+    with pytest.raises(RuntimeError):
+        end_tag_collector.finish_endtag("a")
+
+    assert end_tag_collector._stack == ["a", "b"]
+    assert end_tag_collector._stack_counts == {"a": 1, "b": 1}
+
+    end_tag_collector.fail_in_end_b = False
+    end_tag_collector.finish_endtag("b")
+
+    assert end_tag_collector.events == ["start_a", "start_b", "end_b"]
+
+
+def test_reset_forgets_open_tags(end_tag_collector):
+    end_tag_collector.feed("<a><b>")
+    end_tag_collector.reset()
+    end_tag_collector.feed("</a></b>")
+
+    assert end_tag_collector.events == [
+        "start_a",
+        "start_b",
+        "report_unbalanced a",
+        "report_unbalanced b",
+    ]
+
+
+class StackDepthParser(sgmllib.SGMLParser):
+    def start_a(self, attrs):
+        pass
+
+    def start_b(self, attrs):
+        pass
+
+
+@pytest.mark.parametrize(
+    "build_source",
+    (
+        pytest.param(lambda n: "<a>" * n + "</x>" * n, id="unopened-end-tags"),
+        pytest.param(
+            lambda n: "<a>" * n + "<b></b>" * n,
+            id="tags-opened-and-closed-above-deep-stack",
+        ),
+    ),
+)
+def test_endtag_scales_cpu_time_linearly_with_stack_depth(build_source):
+    """
+    Verify that end tags don't cost time proportional to the stack depth.
+
+    Previously, each end tag was checked with code like `tag not in stack`,
+    which scanned the whole stack.
+    Many end tags after a deeply nested run of start tags
+    were therefore quadratically expensive.
+
+    The same input is parsed at two sizes; the second is 8x the first.
+    Linear behavior takes about 8x as long and quadratic behavior about 64x.
+    """
+
+    small = 2_500
+    large = small * 8
+    durations = []
+    for n in (small, large):
+        parser = StackDepthParser()
+        start = time.process_time()
+        parser.feed(build_source(n))
+        parser.close()
+        durations.append(time.process_time() - start)
+    small_time, large_time = durations
+
+    # The 0.005 floor keeps a near-zero `small_time` from making the limit too tight.
+    # The 20x limit lies between the ~8x increase expected for linear behavior
+    # and the ~64x increase expected for quadratic behavior.
+    assert large_time < max(small_time, 0.005) * 20, (
+        f"Parsing {large:,} tags took {large_time:.3f}s "
+        f"but {small:,} tags took {small_time:.3f}s. "
+        "This suggests quadratic behavior."
+    )
+
+
+def test_open_tags_with_the_same_name_share_one_string_object():
+    """
+    Verify that the stack doesn't hold a separate string for each open tag.
+
+    Deeply nested start tags would otherwise cost
+    a new string object per open tag, in addition to the stack pointer.
+    """
+
+    class OpenTagParser(sgmllib.SGMLParser):
+        def start_div(self, attrs): ...
+
+    parser = OpenTagParser()
+    parser.feed("<div><DIV><div>")
+
+    assert parser._stack == ["div", "div", "div"]
+    assert parser._stack[0] is parser._stack[1] is parser._stack[2]
 
 
 @pytest.mark.parametrize(
@@ -639,6 +964,32 @@ def test_feed_unresolved_token_peak_memory_scales_nicely():
         f"{max_allowed_ratio}x the input size ({len(payload):,} bytes) "
         "while feeding an unresolved token byte-at-a-time."
     )
+
+
+def test_feed_preserves_lone_surrogates(event_collector):
+    # A `str` is fed one character at a time,
+    # so the lone surrogate is written to the pending buffer by itself.
+    event_collector.check_events("a\ud800b", [("data", "a\ud800b")])
+
+
+@pytest.mark.parametrize("data", (b"<a>", bytearray(b"<a>"), None, 1))
+def test_feed_rejects_non_str_with_type_error(event_collector, data):
+    match = f"string argument expected, got '{type(data).__name__}'"
+    with pytest.raises(TypeError, match=match):
+        event_collector.feed(data)
+
+
+def test_init_and_reset_functionality():
+    """
+    Verify that init and reset functionality work as intended.
+
+    The `_markupbase.ParserBase.__init__()` method doesn't set any instance variables.
+    It's incumbent on `SGMLParser` to do extra work to ensure these are set.
+    The way by which this happens is unimportant; it's only important that it happens.
+    """
+
+    instance = sgmllib.SGMLParser()
+    assert instance.getpos() == (1, 0)
 
 
 # XXX These tests have been disabled by prefixing their names with
